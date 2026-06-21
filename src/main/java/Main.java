@@ -219,7 +219,8 @@ public class Main {
 
             } else if (command.equals("jobs")) {
                 
-                // Dynamically assign +, -, or space marker based on index
+                List<Job> jobsToRemove = new ArrayList<>();
+                
                 for (int i = 0; i < backgroundJobs.size(); i++) {
                     Job job = backgroundJobs.get(i);
                     char marker = ' ';
@@ -230,8 +231,24 @@ public class Main {
                         marker = '-';
                     }
                     
-                    outStream.printf("[%d]%c  Running                 %s%n", job.id, marker, job.command);
+                    // Check if process has finished
+                    if (job.process.isAlive()) {
+                        outStream.printf("[%d]%c  Running                 %s%n", job.id, marker, job.command);
+                    } else {
+                        // Strip trailing '&' for Done jobs
+                        String doneCmd = job.command;
+                        if (doneCmd.endsWith("&")) {
+                            doneCmd = doneCmd.substring(0, doneCmd.length() - 1).trim();
+                        }
+                        
+                        // "Done" + 20 spaces = 24 chars padding
+                        outStream.printf("[%d]%c  Done                    %s%n", job.id, marker, doneCmd);
+                        jobsToRemove.add(job);
+                    }
                 }
+                
+                // Reap the finished jobs from our tracker
+                backgroundJobs.removeAll(jobsToRemove);
                 
             } else {
 
