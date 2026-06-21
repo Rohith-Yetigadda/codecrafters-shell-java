@@ -30,6 +30,10 @@ public class Main {
         int jobId = 1;
 
         while (true) {
+            
+            // 1. Automatic Reaping before the prompt
+            checkJobs(backgroundJobs, System.out, false);
+
             System.out.print("$ ");
 
             if (!scanner.hasNextLine()) {
@@ -219,36 +223,8 @@ public class Main {
 
             } else if (command.equals("jobs")) {
                 
-                List<Job> jobsToRemove = new ArrayList<>();
-                
-                for (int i = 0; i < backgroundJobs.size(); i++) {
-                    Job job = backgroundJobs.get(i);
-                    char marker = ' ';
-                    
-                    if (i == backgroundJobs.size() - 1) {
-                        marker = '+';
-                    } else if (i == backgroundJobs.size() - 2) {
-                        marker = '-';
-                    }
-                    
-                    // Check if process has finished
-                    if (job.process.isAlive()) {
-                        outStream.printf("[%d]%c  Running                 %s%n", job.id, marker, job.command);
-                    } else {
-                        // Strip trailing '&' for Done jobs
-                        String doneCmd = job.command;
-                        if (doneCmd.endsWith("&")) {
-                            doneCmd = doneCmd.substring(0, doneCmd.length() - 1).trim();
-                        }
-                        
-                        // "Done" + 20 spaces = 24 chars padding
-                        outStream.printf("[%d]%c  Done                    %s%n", job.id, marker, doneCmd);
-                        jobsToRemove.add(job);
-                    }
-                }
-                
-                // Reap the finished jobs from our tracker
-                backgroundJobs.removeAll(jobsToRemove);
+                // 2. Reaping and printing inside the builtin
+                checkJobs(backgroundJobs, outStream, true);
                 
             } else {
 
@@ -303,6 +279,37 @@ public class Main {
         }
 
         scanner.close();
+    }
+
+    // 3. Centralized reaping logic
+    private static void checkJobs(List<Job> backgroundJobs, PrintStream out, boolean printRunning) {
+        List<Job> jobsToRemove = new ArrayList<>();
+        
+        for (int i = 0; i < backgroundJobs.size(); i++) {
+            Job job = backgroundJobs.get(i);
+            char marker = ' ';
+            
+            if (i == backgroundJobs.size() - 1) {
+                marker = '+';
+            } else if (i == backgroundJobs.size() - 2) {
+                marker = '-';
+            }
+            
+            if (job.process.isAlive()) {
+                if (printRunning) {
+                    out.printf("[%d]%c  Running                 %s%n", job.id, marker, job.command);
+                }
+            } else {
+                String doneCmd = job.command;
+                if (doneCmd.endsWith("&")) {
+                    doneCmd = doneCmd.substring(0, doneCmd.length() - 1).trim();
+                }
+                out.printf("[%d]%c  Done                    %s%n", job.id, marker, doneCmd);
+                jobsToRemove.add(job);
+            }
+        }
+        
+        backgroundJobs.removeAll(jobsToRemove);
     }
 
     private static List<String> parseCommand(String input) {
