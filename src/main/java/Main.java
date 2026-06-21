@@ -1,4 +1,5 @@
 import java.io.File;
+import java.lang.ProcessBuilder.Redirect;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -19,7 +20,24 @@ public class Main {
             System.out.print("$ ");
             String input = scanner.nextLine();
 
-            String[] parts = parseCommand(input);
+            String[] parsed = parseCommand(input);
+
+            if (parsed.length == 0) {
+                continue;
+            }
+
+            String redirectFile = null;
+            List<String> commandParts = new ArrayList<>();
+
+            for (int i = 0; i < parsed.length; i++) {
+                if ((parsed[i].equals(">") || parsed[i].equals("1>")) && i + 1 < parsed.length) {
+                    redirectFile = parsed[i + 1];
+                    break;
+                }
+                commandParts.add(parsed[i]);
+            }
+
+            String[] parts = commandParts.toArray(new String[0]);
 
             if (parts.length == 0) {
                 continue;
@@ -37,9 +55,21 @@ public class Main {
                     out.append(parts[i]);
                 }
 
-                System.out.println(out);
+                if (redirectFile != null) {
+                    Files.writeString(Path.of(redirectFile), out + System.lineSeparator());
+                } else {
+                    System.out.println(out);
+                }
+
             } else if (parts[0].equals("pwd")) {
-                System.out.println(currentDir);
+                if (redirectFile != null) {
+                    Files.writeString(
+                            Path.of(redirectFile),
+                            currentDir + System.lineSeparator());
+                } else {
+                    System.out.println(currentDir);
+                }
+
             } else if (parts[0].equals("cd")) {
                 if (parts.length < 2) {
                     continue;
@@ -65,39 +95,60 @@ public class Main {
                 } else {
                     System.out.println("cd: " + path + ": No such file or directory");
                 }
+
             } else if (parts[0].equals("type")) {
                 if (parts.length < 2) {
                     continue;
                 }
 
                 String name = parts[1];
+                String result;
 
                 if (BUILTINS.contains(name)) {
-                    System.out.println(name + " is a shell builtin");
+                    result = name + " is a shell builtin";
                 } else {
                     String path = findInPath(name);
 
                     if (path != null) {
-                        System.out.println(name + " is " + path);
+                        result = name + " is " + path;
                     } else {
-                        System.out.println(name + ": not found");
+                        result = name + ": not found";
                     }
                 }
+
+                if (redirectFile != null) {
+                    Files.writeString(Path.of(redirectFile), result + System.lineSeparator());
+                } else {
+                    System.out.println(result);
+                }
+
             } else {
                 String executablePath = findInPath(parts[0]);
 
                 if (executablePath != null) {
                     try {
-                        Process process = new ProcessBuilder(parts)
-                                .directory(new File(currentDir))
-                                .inheritIO()
-                                .start();
+                        ProcessBuilder pb = new ProcessBuilder(parts);
+                        pb.directory(new File(currentDir));
+                        pb.redirectError(Redirect.INHERIT);
 
+                        if (redirectFile != null) {
+                            pb.redirectOutput(new File(redirectFile));
+                        } else {
+                            pb.inheritIO();
+                        }
+
+                        Process process = pb.start();
                         process.waitFor();
                     } catch (Exception e) {
                     }
                 } else {
-                    System.out.println(parts[0] + ": command not found");
+                    String msg = parts[0] + ": command not found";
+
+                    if (redirectFile != null) {
+                        Files.writeString(Path.of(redirectFile), msg + System.lineSeparator());
+                    } else {
+                        System.out.println(msg);
+                    }
                 }
             }
         }
