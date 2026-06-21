@@ -27,11 +27,9 @@ public class Main {
         String currentDir = System.getProperty("user.dir");
         
         List<Job> backgroundJobs = new ArrayList<>();
-        int jobId = 1;
 
         while (true) {
             
-            // 1. Automatic Reaping before the prompt
             checkJobs(backgroundJobs, System.out, false);
 
             System.out.print("$ ");
@@ -223,7 +221,6 @@ public class Main {
 
             } else if (command.equals("jobs")) {
                 
-                // 2. Reaping and printing inside the builtin
                 checkJobs(backgroundJobs, outStream, true);
                 
             } else {
@@ -258,9 +255,16 @@ public class Main {
                     Process process = pb.start();
 
                     if (isBackground) {
-                        System.out.printf("[%d] %d%n", jobId, process.pid());
-                        backgroundJobs.add(new Job(jobId, process.pid(), input.trim(), process));
-                        jobId++;
+                        // Dynamically calculate the next available job ID
+                        int nextJobId = 1;
+                        for (Job job : backgroundJobs) {
+                            if (job.id >= nextJobId) {
+                                nextJobId = job.id + 1;
+                            }
+                        }
+                        
+                        System.out.printf("[%d] %d%n", nextJobId, process.pid());
+                        backgroundJobs.add(new Job(nextJobId, process.pid(), input.trim(), process));
                     } else {
                         process.waitFor();
                     }
@@ -281,7 +285,6 @@ public class Main {
         scanner.close();
     }
 
-    // 3. Centralized reaping logic
     private static void checkJobs(List<Job> backgroundJobs, PrintStream out, boolean printRunning) {
         List<Job> jobsToRemove = new ArrayList<>();
         
