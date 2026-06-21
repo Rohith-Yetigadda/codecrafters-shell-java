@@ -84,9 +84,14 @@ public class Main {
                     }
                 }
             } else {
-                if (findInPath(parts[0]) != null) {
+                String executablePath = findInPath(parts[0]);
+
+                if (executablePath != null) {
                     try {
-                        Process process = new ProcessBuilder(parts)
+                        String[] command = parts.clone();
+                        command[0] = executablePath;
+
+                        Process process = new ProcessBuilder(command)
                                 .directory(new File(currentDir))
                                 .inheritIO()
                                 .start();
