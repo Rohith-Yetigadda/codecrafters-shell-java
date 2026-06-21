@@ -8,7 +8,6 @@ import java.util.Scanner;
 
 public class Main {
     
-    // 1. Create a data structure to store background jobs
     private static class Job {
         int id;
         long pid;
@@ -27,7 +26,6 @@ public class Main {
         Scanner scanner = new Scanner(System.in);
         String currentDir = System.getProperty("user.dir");
         
-        // 2. Initialize our list of background jobs
         List<Job> backgroundJobs = new ArrayList<>();
         int jobId = 1;
 
@@ -221,10 +219,18 @@ public class Main {
 
             } else if (command.equals("jobs")) {
                 
-                // 4. Implement the jobs output format
-                for (Job job : backgroundJobs) {
-                    // + marker, two spaces, "Running" followed by 17 spaces (total 24 chars)
-                    outStream.printf("[%d]+  Running                 %s%n", job.id, job.command);
+                // Dynamically assign +, -, or space marker based on index
+                for (int i = 0; i < backgroundJobs.size(); i++) {
+                    Job job = backgroundJobs.get(i);
+                    char marker = ' ';
+                    
+                    if (i == backgroundJobs.size() - 1) {
+                        marker = '+';
+                    } else if (i == backgroundJobs.size() - 2) {
+                        marker = '-';
+                    }
+                    
+                    outStream.printf("[%d]%c  Running                 %s%n", job.id, marker, job.command);
                 }
                 
             } else {
@@ -260,7 +266,6 @@ public class Main {
 
                     if (isBackground) {
                         System.out.printf("[%d] %d%n", jobId, process.pid());
-                        // 3. Track the job
                         backgroundJobs.add(new Job(jobId, process.pid(), input.trim(), process));
                         jobId++;
                     } else {
