@@ -26,7 +26,6 @@ public class Main {
         }
     }
 
-    // Extracted to class-level so built-ins can easily modify them
     private static String currentDir = System.getProperty("user.dir");
     private static List<Job> backgroundJobs = new ArrayList<>();
 
@@ -63,7 +62,6 @@ public class Main {
                 continue;
             }
 
-            // Split the parsed tokens by the pipe operator "|"
             List<List<String>> pipelineCommands = new ArrayList<>();
             List<String> currentCmd = new ArrayList<>();
             for (String token : parsedInput) {
@@ -80,7 +78,6 @@ public class Main {
             List<Thread> copiers = new ArrayList<>();
             InputStream previousOutput = null;
 
-            // Unified Execution Loop for Single Commands AND Pipelines
             for (int k = 0; k < pipelineCommands.size(); k++) {
                 List<String> cmdArgs = pipelineCommands.get(k);
                 if (cmdArgs.isEmpty()) continue;
@@ -91,7 +88,6 @@ public class Main {
                 int pipeRedirectIndex = -1;
                 String pipeOperator = null;
 
-                // Check for redirections (>, >>, 2>, etc.) within this stage
                 for (int i = 0; i < cmdArgs.size(); i++) {
                     String token = cmdArgs.get(i);
                     if (token.equals(">") || token.equals("1>") || token.equals(">>") || 
@@ -119,7 +115,6 @@ public class Main {
 
                 if (isBuiltin(command)) {
                     
-                    // Built-ins ignore stdin. Safely discard previous process output to prevent blocking.
                     if (previousOutput != null) {
                         final InputStream toDiscard = previousOutput;
                         Thread t = new Thread(() -> {
@@ -144,7 +139,6 @@ public class Main {
                     builtinOut.flush();
                     actualBuiltinErr.flush();
 
-                    // If it's the last stage, dump it to terminal or file
                     if (k == pipelineCommands.size() - 1) {
                         FileOutputStream fos = null;
                         PrintStream finalOut = System.out;
@@ -169,7 +163,6 @@ public class Main {
                         
                         previousOutput = null;
                     } else {
-                        // Pass to the next pipeline stage
                         if (pipeRedirectTarget != null && pipeIsStderr) {
                             File file = new File(pipeRedirectTarget);
                             if (file.getParentFile() != null) file.getParentFile().mkdirs();
@@ -184,7 +177,6 @@ public class Main {
 
                 } else {
                     
-                    // External Command
                     ProcessBuilder pb = new ProcessBuilder(cleanArgs);
                     pb.directory(new File(currentDir));
 
@@ -219,13 +211,18 @@ public class Main {
                         Process p = pb.start();
                         processes.add(p);
 
-                        // Start thread to pipe data from previous output into this process's stdin
                         if (k > 0 && previousOutput != null) {
                             final InputStream in = previousOutput;
                             final OutputStream out = p.getOutputStream();
                             Thread t = new Thread(() -> {
                                 try {
-                                    in.transferTo(out);
+                                    // FIX: Manual buffer with explicit flush() for streaming commands
+                                    byte[] buffer = new byte[8192];
+                                    int read;
+                                    while ((read = in.read(buffer)) != -1) {
+                                        out.write(buffer, 0, read);
+                                        out.flush(); 
+                                    }
                                 } catch (IOException e) {
                                     // Expected if process exists early
                                 } finally {
@@ -252,12 +249,10 @@ public class Main {
                 }
             }
 
-            // Await threads that handle the data pumping
             for (Thread t : copiers) {
                 t.join();
             }
 
-            // Handle background tasks or wait for the last external process in the pipeline to finish
             if (!processes.isEmpty()) {
                 Process lastP = processes.get(processes.size() - 1);
                 
