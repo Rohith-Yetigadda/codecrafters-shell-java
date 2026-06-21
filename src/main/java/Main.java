@@ -19,41 +19,29 @@ public class Main {
                 System.exit(0);
             }
 
-            String redirectTarget = null;
-            boolean append = false;
-            boolean hasRedirection = false;
-
-            int appendIdx = input.lastIndexOf(" >> ");
-            int append1Idx = input.lastIndexOf(" 1>> ");
-            int writeIdx = input.lastIndexOf(" > ");
-            int write1Idx = input.lastIndexOf(" 1> ");
-
+            String[] tokens = {" >> ", " 1>> ", " 2>> ", " > ", " 1> ", " 2> "};
             int redirectPos = -1;
+            String foundToken = null;
 
-            if (appendIdx != -1 && appendIdx >= Math.max(writeIdx, write1Idx)) {
-                redirectPos = appendIdx;
-                append = true;
-                hasRedirection = true;
-                redirectTarget = input.substring(appendIdx + 4).trim();
-            } else if (append1Idx != -1 && append1Idx >= Math.max(writeIdx, write1Idx)) {
-                redirectPos = append1Idx;
-                append = true;
-                hasRedirection = true;
-                redirectTarget = input.substring(append1Idx + 5).trim();
-            } else if (write1Idx != -1 && write1Idx >= writeIdx) {
-                redirectPos = write1Idx;
-                append = false;
-                hasRedirection = true;
-                redirectTarget = input.substring(write1Idx + 4).trim();
-            } else if (writeIdx != -1) {
-                redirectPos = writeIdx;
-                append = false;
-                hasRedirection = true;
-                redirectTarget = input.substring(writeIdx + 3).trim();
+            for (String token : tokens) {
+                int idx = input.lastIndexOf(token);
+                if (idx > redirectPos) {
+                    redirectPos = idx;
+                    foundToken = token;
+                }
             }
 
+            String redirectTarget = null;
+            boolean append = false;
+            boolean isStderr = false;
+            boolean hasRedirection = false;
             String cmdPart = input;
-            if (hasRedirection) {
+
+            if (redirectPos != -1) {
+                hasRedirection = true;
+                append = foundToken.contains(">>");
+                isStderr = foundToken.contains("2>");
+                redirectTarget = input.substring(redirectPos + foundToken.length()).trim();
                 cmdPart = input.substring(0, redirectPos).trim();
             }
 
@@ -63,12 +51,20 @@ public class Main {
             String cmd = commandArgs.get(0);
 
             PrintStream outStream = System.out;
+            PrintStream errStream = System.err;
+            FileOutputStream fos = null;
+
             if (hasRedirection && redirectTarget != null) {
                 File file = new File(redirectTarget);
                 if (file.getParentFile() != null) {
                     file.getParentFile().mkdirs();
                 }
-                outStream = new PrintStream(new FileOutputStream(file, append));
+                fos = new FileOutputStream(file, append);
+                if (isStderr) {
+                    errStream = new PrintStream(fos);
+                } else {
+                    outStream = new PrintStream(fos);
+                }
             }
 
             if (cmd.equals("echo")) {
@@ -85,15 +81,25 @@ public class Main {
                     ProcessBuilder pb = new ProcessBuilder(commandArgs);
                     if (hasRedirection && redirectTarget != null) {
                         File f = new File(redirectTarget);
-                        if (append) {
-                            pb.redirectOutput(ProcessBuilder.Redirect.appendTo(f));
+                        if (isStderr) {
+                            if (append) {
+                                pb.redirectError(ProcessBuilder.Redirect.appendTo(f));
+                            } else {
+                                pb.redirectError(f);
+                            }
+                            pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
                         } else {
-                            pb.redirectOutput(f);
+                            if (append) {
+                                pb.redirectOutput(ProcessBuilder.Redirect.appendTo(f));
+                            } else {
+                                pb.redirectOutput(f);
+                            }
+                            pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                         }
                     } else {
                         pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                        pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                     }
-                    pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                     Process p = pb.start();
                     p.waitFor();
                 } catch (IOException e) {
@@ -101,8 +107,8 @@ public class Main {
                 }
             }
 
-            if (hasRedirection && redirectTarget != null) {
-                outStream.close();
+            if (fos != null) {
+                fos.close();
             }
         }
     }
