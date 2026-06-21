@@ -60,6 +60,128 @@ public class Main {
                 continue;
             }
 
+            // Split the parsed tokens by the pipe operator "|"
+            List<List<String>> pipelineCommands = new ArrayList<>();
+            List<String> currentCmd = new ArrayList<>();
+            for (String token : parsedInput) {
+                if (token.equals("|")) {
+                    pipelineCommands.add(currentCmd);
+                    currentCmd = new ArrayList<>();
+                } else {
+                    currentCmd.add(token);
+                }
+            }
+            pipelineCommands.add(currentCmd);
+
+            // ============================================
+            // NEW PIPELINE LOGIC (For 2+ external commands)
+            // ============================================
+            if (pipelineCommands.size() > 1) {
+                List<ProcessBuilder> pbs = new ArrayList<>();
+                boolean validPipeline = true;
+                
+                for (int k = 0; k < pipelineCommands.size(); k++) {
+                    List<String> cmdArgs = pipelineCommands.get(k);
+                    
+                    if (cmdArgs.isEmpty()) {
+                        validPipeline = false;
+                        break;
+                    }
+                    
+                    // Allow basic redirections within pipeline stages (e.g. at the end)
+                    String pipeRedirectTarget = null;
+                    boolean pipeAppend = false;
+                    boolean pipeIsStderr = false;
+                    int pipeRedirectIndex = -1;
+                    String pipeOperator = null;
+                    
+                    for (int i = 0; i < cmdArgs.size(); i++) {
+                        String token = cmdArgs.get(i);
+                        if (token.equals(">") || token.equals("1>") || token.equals(">>") || token.equals("1>>") || token.equals("2>") || token.equals("2>>")) {
+                            pipeRedirectIndex = i;
+                            pipeOperator = token;
+                            break;
+                        }
+                    }
+                    
+                    List<String> cleanArgs;
+                    if (pipeRedirectIndex != -1) {
+                        cleanArgs = new ArrayList<>(cmdArgs.subList(0, pipeRedirectIndex));
+                        if (pipeRedirectIndex + 1 < cmdArgs.size()) {
+                            pipeRedirectTarget = cmdArgs.get(pipeRedirectIndex + 1);
+                        }
+                        pipeAppend = pipeOperator.contains(">>");
+                        pipeIsStderr = pipeOperator.startsWith("2");
+                    } else {
+                        cleanArgs = cmdArgs;
+                    }
+                    
+                    ProcessBuilder pb = new ProcessBuilder(cleanArgs);
+                    pb.directory(new File(currentDir));
+                    
+                    // The first process in the pipeline reads from the standard input (terminal)
+                    if (k == 0) {
+                        pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
+                    }
+                    
+                    // All processes inherit standard error directly to terminal by default
+                    pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                    
+                    // Handle output for the last process in the pipeline
+                    if (k == pipelineCommands.size() - 1) {
+                        if (pipeRedirectTarget != null && !pipeIsStderr) {
+                            File file = new File(pipeRedirectTarget);
+                            if (file.getParentFile() != null) file.getParentFile().mkdirs();
+                            pb.redirectOutput(pipeAppend ? ProcessBuilder.Redirect.appendTo(file) : ProcessBuilder.Redirect.to(file));
+                        } else {
+                            pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                        }
+                    }
+                    
+                    if (pipeRedirectTarget != null && pipeIsStderr) {
+                        File file = new File(pipeRedirectTarget);
+                        if (file.getParentFile() != null) file.getParentFile().mkdirs();
+                        pb.redirectError(pipeAppend ? ProcessBuilder.Redirect.appendTo(file) : ProcessBuilder.Redirect.to(file));
+                    }
+                    
+                    pbs.add(pb);
+                }
+                
+                if (validPipeline) {
+                    try {
+                        // startPipeline automatically connects the processes via OS pipes
+                        List<Process> processes = ProcessBuilder.startPipeline(pbs);
+                        Process lastProcess = processes.get(processes.size() - 1);
+                        
+                        if (isBackground) {
+                            int nextJobId = 1;
+                            for (Job job : backgroundJobs) {
+                                if (job.id >= nextJobId) {
+                                    nextJobId = job.id + 1;
+                                }
+                            }
+                            System.out.printf("[%d] %d%n", nextJobId, lastProcess.pid());
+                            backgroundJobs.add(new Job(nextJobId, lastProcess.pid(), input.trim(), lastProcess));
+                        } else {
+                            // Only wait for the last process to finish
+                            lastProcess.waitFor();
+                        }
+                    } catch (IOException e) {
+                        System.err.println("command not found");
+                    }
+                }
+                
+                // Done executing pipeline, loop back to prompt
+                continue;
+            }
+
+            // ============================================
+            // SINGLE COMMAND LOGIC (Existing logic)
+            // ============================================
+            
+            // Reassign to single parsed block
+            parsedInput = pipelineCommands.get(0);
+
             if (parsedInput.get(0).equals("exit")) {
                 int status = 0;
                 if (parsedInput.size() >= 2) {
@@ -255,7 +377,6 @@ public class Main {
                     Process process = pb.start();
 
                     if (isBackground) {
-                        // Dynamically calculate the next available job ID
                         int nextJobId = 1;
                         for (Job job : backgroundJobs) {
                             if (job.id >= nextJobId) {
@@ -368,7 +489,8 @@ public class Main {
                     continue;
                 }
 
-                if (c == '<' || c == '&') {
+                // Added "|" to the token split check
+                if (c == '<' || c == '&' || c == '|') {
                     if (token.length() > 0) {
                         args.add(token.toString());
                         token.setLength(0);
