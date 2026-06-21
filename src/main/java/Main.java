@@ -9,6 +9,7 @@ import java.util.Scanner;
 public class Main {
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
+        String currentDir = System.getProperty("user.dir");
 
         while (true) {
             System.out.print("$ ");
@@ -89,7 +90,40 @@ public class Main {
                 }
             }
 
-            if (command.equals("echo")) {
+            if (command.equals("cd")) {
+
+                if (commandArgs.size() < 2) {
+                    continue;
+                }
+
+                String path = commandArgs.get(1);
+
+                File dir;
+
+                if (path.equals("~")) {
+                    dir = new File(System.getenv("HOME"));
+                } else {
+                    File target = new File(path);
+
+                    if (target.isAbsolute()) {
+                        dir = target;
+                    } else {
+                        dir = new File(currentDir, path);
+                    }
+                }
+
+                if (dir.exists() && dir.isDirectory()) {
+                    currentDir = dir.getCanonicalPath();
+                } else {
+                    System.out.println("cd: " + path + ": No such file or directory");
+                }
+
+            } else if (command.equals("pwd")) {
+
+                outStream.println(currentDir);
+
+            } else if (command.equals("echo")) {
+
                 StringBuilder sb = new StringBuilder();
 
                 for (int i = 1; i < commandArgs.size(); i++) {
@@ -102,14 +136,11 @@ public class Main {
 
                 outStream.println(sb);
 
-            } else if (command.equals("pwd")) {
-
-                outStream.println(System.getProperty("user.dir"));
-
             } else {
 
                 try {
                     ProcessBuilder pb = new ProcessBuilder(commandArgs);
+                    pb.directory(new File(currentDir));
 
                     if (hasRedirection) {
                         File file = new File(redirectTarget);
