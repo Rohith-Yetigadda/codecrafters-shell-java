@@ -10,6 +10,7 @@ public class Main {
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
         String currentDir = System.getProperty("user.dir");
+        int jobId = 1; // Track background job numbers
 
         while (true) {
             System.out.print("$ ");
@@ -26,6 +27,18 @@ public class Main {
 
             List<String> parsedInput = parseCommand(input);
 
+            if (parsedInput.isEmpty()) {
+                continue;
+            }
+
+            // 1. Detect and strip '&' from the end of the command
+            boolean isBackground = false;
+            if (parsedInput.get(parsedInput.size() - 1).equals("&")) {
+                isBackground = true;
+                parsedInput.remove(parsedInput.size() - 1);
+            }
+
+            // If the input was just "&", skip
             if (parsedInput.isEmpty()) {
                 continue;
             }
@@ -156,7 +169,6 @@ public class Main {
 
                 String target = commandArgs.get(1);
 
-                // Add jobs to the list of known builtins
                 if (target.equals("echo")
                         || target.equals("exit")
                         || target.equals("type")
@@ -190,7 +202,6 @@ public class Main {
                     }
                 }
 
-            // Register the jobs command with an empty implementation
             } else if (command.equals("jobs")) {
                 // Do nothing: Empty output expected
             } else {
@@ -223,7 +234,13 @@ public class Main {
                     }
 
                     Process process = pb.start();
-                    process.waitFor();
+
+                    // 2. Do not wait if it's a background process
+                    if (isBackground) {
+                        System.out.printf("[%d] %d%n", jobId++, process.pid());
+                    } else {
+                        process.waitFor();
+                    }
 
                 } catch (IOException e) {
                     errStream.println(command + ": command not found");
@@ -294,12 +311,14 @@ public class Main {
                     continue;
                 }
 
-                if (c == '<') {
+                // 3. Added '&' here so the parser can safely break it out
+                //    even if the user typed "sleep 500&" with no space.
+                if (c == '<' || c == '&') {
                     if (token.length() > 0) {
                         args.add(token.toString());
                         token.setLength(0);
                     }
-                    args.add("<");
+                    args.add(String.valueOf(c));
                     continue;
                 }
 
