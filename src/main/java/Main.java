@@ -88,10 +88,7 @@ public class Main {
 
                 if (executablePath != null) {
                     try {
-                        String[] command = parts.clone();
-                        command[0] = executablePath;
-
-                        Process process = new ProcessBuilder(command)
+                        Process process = new ProcessBuilder(parts)
                                 .directory(new File(currentDir))
                                 .inheritIO()
                                 .start();
