@@ -156,11 +156,13 @@ public class Main {
 
                 String target = commandArgs.get(1);
 
+                // Add jobs to the list of known builtins
                 if (target.equals("echo")
                         || target.equals("exit")
                         || target.equals("type")
                         || target.equals("pwd")
-                        || target.equals("cd")) {
+                        || target.equals("cd")
+                        || target.equals("jobs")) {
 
                     outStream.println(target + " is a shell builtin");
 
@@ -188,6 +190,9 @@ public class Main {
                     }
                 }
 
+            // Register the jobs command with an empty implementation
+            } else if (command.equals("jobs")) {
+                // Do nothing: Empty output expected
             } else {
 
                 try {
