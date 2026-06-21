@@ -26,15 +26,20 @@ public class Main {
                 continue;
             }
 
-            String redirectFile = null;
+            String stdoutFile = null;
+            String stderrFile = null;
             List<String> commandParts = new ArrayList<>();
 
             for (int i = 0; i < parsed.length; i++) {
                 if ((parsed[i].equals(">") || parsed[i].equals("1>")) && i + 1 < parsed.length) {
-                    redirectFile = parsed[i + 1];
-                    break;
+                    stdoutFile = parsed[i + 1];
+                    i++;
+                } else if (parsed[i].equals("2>") && i + 1 < parsed.length) {
+                    stderrFile = parsed[i + 1];
+                    i++;
+                } else {
+                    commandParts.add(parsed[i]);
                 }
-                commandParts.add(parsed[i]);
             }
 
             String[] parts = commandParts.toArray(new String[0]);
@@ -55,19 +60,29 @@ public class Main {
                     out.append(parts[i]);
                 }
 
-                if (redirectFile != null) {
-                    Files.writeString(Path.of(redirectFile), out + System.lineSeparator());
+                String output = out.toString() + System.lineSeparator();
+
+                if (stdoutFile != null) {
+                    Files.writeString(Path.of(stdoutFile), output);
                 } else {
-                    System.out.println(out);
+                    System.out.print(output);
+                }
+
+                if (stderrFile != null) {
+                    Files.writeString(Path.of(stderrFile), "");
                 }
 
             } else if (parts[0].equals("pwd")) {
-                if (redirectFile != null) {
-                    Files.writeString(
-                            Path.of(redirectFile),
-                            currentDir + System.lineSeparator());
+                String output = currentDir + System.lineSeparator();
+
+                if (stdoutFile != null) {
+                    Files.writeString(Path.of(stdoutFile), output);
                 } else {
-                    System.out.println(currentDir);
+                    System.out.print(output);
+                }
+
+                if (stderrFile != null) {
+                    Files.writeString(Path.of(stderrFile), "");
                 }
 
             } else if (parts[0].equals("cd")) {
@@ -93,7 +108,13 @@ public class Main {
                 if (Files.isDirectory(resolved)) {
                     currentDir = resolved.toString();
                 } else {
-                    System.out.println("cd: " + path + ": No such file or directory");
+                    String error = "cd: " + path + ": No such file or directory" + System.lineSeparator();
+
+                    if (stderrFile != null) {
+                        Files.writeString(Path.of(stderrFile), error);
+                    } else {
+                        System.err.print(error);
+                    }
                 }
 
             } else if (parts[0].equals("type")) {
@@ -101,25 +122,30 @@ public class Main {
                     continue;
                 }
 
-                String name = parts[1];
                 String result;
 
-                if (BUILTINS.contains(name)) {
-                    result = name + " is a shell builtin";
+                if (BUILTINS.contains(parts[1])) {
+                    result = parts[1] + " is a shell builtin";
                 } else {
-                    String path = findInPath(name);
+                    String path = findInPath(parts[1]);
 
                     if (path != null) {
-                        result = name + " is " + path;
+                        result = parts[1] + " is " + path;
                     } else {
-                        result = name + ": not found";
+                        result = parts[1] + ": not found";
                     }
                 }
 
-                if (redirectFile != null) {
-                    Files.writeString(Path.of(redirectFile), result + System.lineSeparator());
+                result += System.lineSeparator();
+
+                if (stdoutFile != null) {
+                    Files.writeString(Path.of(stdoutFile), result);
                 } else {
-                    System.out.println(result);
+                    System.out.print(result);
+                }
+
+                if (stderrFile != null) {
+                    Files.writeString(Path.of(stderrFile), "");
                 }
 
             } else {
@@ -129,12 +155,17 @@ public class Main {
                     try {
                         ProcessBuilder pb = new ProcessBuilder(parts);
                         pb.directory(new File(currentDir));
-                        pb.redirectError(Redirect.INHERIT);
 
-                        if (redirectFile != null) {
-                            pb.redirectOutput(new File(redirectFile));
+                        if (stdoutFile != null) {
+                            pb.redirectOutput(new File(stdoutFile));
                         } else {
-                            pb.inheritIO();
+                            pb.redirectOutput(Redirect.INHERIT);
+                        }
+
+                        if (stderrFile != null) {
+                            pb.redirectError(new File(stderrFile));
+                        } else {
+                            pb.redirectError(Redirect.INHERIT);
                         }
 
                         Process process = pb.start();
@@ -142,12 +173,16 @@ public class Main {
                     } catch (Exception e) {
                     }
                 } else {
-                    String msg = parts[0] + ": command not found";
+                    String error = parts[0] + ": command not found" + System.lineSeparator();
 
-                    if (redirectFile != null) {
-                        Files.writeString(Path.of(redirectFile), msg + System.lineSeparator());
+                    if (stderrFile != null) {
+                        Files.writeString(Path.of(stderrFile), error);
                     } else {
-                        System.out.println(msg);
+                        System.err.print(error);
+                    }
+
+                    if (stdoutFile != null) {
+                        Files.writeString(Path.of(stdoutFile), "");
                     }
                 }
             }
