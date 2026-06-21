@@ -29,12 +29,14 @@ public class Main {
                 break;
             } else if (parts[0].equals("echo")) {
                 StringBuilder out = new StringBuilder();
+
                 for (int i = 1; i < parts.length; i++) {
                     if (i > 1) {
                         out.append(" ");
                     }
                     out.append(parts[i]);
                 }
+
                 System.out.println(out);
             } else if (parts[0].equals("pwd")) {
                 System.out.println(currentDir);
@@ -104,14 +106,18 @@ public class Main {
     static String[] parseCommand(String input) {
         List<String> args = new ArrayList<>();
         StringBuilder current = new StringBuilder();
+
         boolean inSingleQuote = false;
+        boolean inDoubleQuote = false;
 
         for (int i = 0; i < input.length(); i++) {
             char c = input.charAt(i);
 
-            if (c == '\'') {
+            if (c == '\'' && !inDoubleQuote) {
                 inSingleQuote = !inSingleQuote;
-            } else if (Character.isWhitespace(c) && !inSingleQuote) {
+            } else if (c == '"' && !inSingleQuote) {
+                inDoubleQuote = !inDoubleQuote;
+            } else if (Character.isWhitespace(c) && !inSingleQuote && !inDoubleQuote) {
                 if (current.length() > 0) {
                     args.add(current.toString());
                     current.setLength(0);
