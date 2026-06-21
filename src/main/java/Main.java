@@ -24,45 +24,47 @@ public class Main {
                 continue;
             }
 
-            if (input.equals("exit 0")) {
+            List<String> parsedInput = parseCommand(input);
+
+            if (parsedInput.size() >= 2
+                    && parsedInput.get(0).equals("exit")
+                    && parsedInput.get(1).equals("0")) {
                 System.exit(0);
             }
 
             String redirectTarget = null;
             boolean append = false;
             boolean isStderr = false;
-            boolean hasRedirection = false;
 
-            String[] operators = {"1>>", "2>>", ">>", "1>", "2>", ">"};
+            int redirectIndex = -1;
+            String operator = null;
 
-            int redirectPos = -1;
-            String foundOperator = null;
+            for (int i = 0; i < parsedInput.size(); i++) {
+                String token = parsedInput.get(i);
 
-            for (String op : operators) {
-                int idx = input.lastIndexOf(op);
-
-                if (idx != -1) {
-                    redirectPos = idx;
-                    foundOperator = op;
+                if (token.equals(">") || token.equals("1>")
+                        || token.equals(">>") || token.equals("1>>")
+                        || token.equals("2>") || token.equals("2>>")) {
+                    redirectIndex = i;
+                    operator = token;
                     break;
                 }
             }
 
-            String commandPart = input;
+            List<String> commandArgs;
 
-            if (redirectPos != -1) {
-                hasRedirection = true;
+            if (redirectIndex != -1) {
+                commandArgs = new ArrayList<>(parsedInput.subList(0, redirectIndex));
 
-                redirectTarget =
-                        input.substring(redirectPos + foundOperator.length()).trim();
+                if (redirectIndex + 1 < parsedInput.size()) {
+                    redirectTarget = parsedInput.get(redirectIndex + 1);
+                }
 
-                commandPart = input.substring(0, redirectPos).trim();
-
-                append = foundOperator.contains(">>");
-                isStderr = foundOperator.startsWith("2");
+                append = operator.contains(">>");
+                isStderr = operator.startsWith("2");
+            } else {
+                commandArgs = parsedInput;
             }
-
-            List<String> commandArgs = parseCommand(commandPart);
 
             if (commandArgs.isEmpty()) {
                 continue;
@@ -74,7 +76,7 @@ public class Main {
             PrintStream errStream = System.err;
             FileOutputStream fos = null;
 
-            if (hasRedirection) {
+            if (redirectTarget != null) {
                 File file = new File(redirectTarget);
 
                 if (file.getParentFile() != null) {
@@ -93,6 +95,7 @@ public class Main {
             if (command.equals("cd")) {
 
                 if (commandArgs.size() < 2) {
+                    if (fos != null) fos.close();
                     continue;
                 }
 
@@ -115,7 +118,7 @@ public class Main {
                 if (dir.exists() && dir.isDirectory()) {
                     currentDir = dir.getCanonicalPath();
                 } else {
-                    System.out.println("cd: " + path + ": No such file or directory");
+                    errStream.println("cd: " + path + ": No such file or directory");
                 }
 
             } else if (command.equals("pwd")) {
@@ -136,39 +139,88 @@ public class Main {
 
                 outStream.println(sb);
 
+            } else if (command.equals("type")) {
+
+                if (commandArgs.size() < 2) {
+                    if (fos != null) fos.close();
+                    continue;
+                }
+
+                String target = commandArgs.get(1);
+
+                if (target.equals("echo")
+                        || target.equals("exit")
+                        || target.equals("type")
+                        || target.equals("pwd")
+                        || target.equals("cd")) {
+
+                    outStream.println(target + " is a shell builtin");
+
+                } else {
+
+                    String pathEnv = System.getenv("PATH");
+                    boolean found = false;
+
+                    if (pathEnv != null) {
+                        String[] paths = pathEnv.split(File.pathSeparator);
+
+                        for (String path : paths) {
+                            File file = new File(path, target);
+
+                            if (file.exists() && file.isFile() && file.canExecute()) {
+                                outStream.println(
+                                        target + " is " + file.getAbsolutePath());
+                                found = true;
+                                break;
+                            }
+                        }
+                    }
+
+                    if (!found) {
+                        outStream.println(target + ": not found");
+                    }
+                }
+
             } else {
 
                 try {
                     ProcessBuilder pb = new ProcessBuilder(commandArgs);
                     pb.directory(new File(currentDir));
 
-                    if (hasRedirection) {
+                    if (redirectTarget != null) {
                         File file = new File(redirectTarget);
 
                         if (isStderr) {
 
                             if (append) {
-                                pb.redirectError(ProcessBuilder.Redirect.appendTo(file));
+                                pb.redirectError(
+                                        ProcessBuilder.Redirect.appendTo(file));
                             } else {
                                 pb.redirectError(file);
                             }
 
-                            pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                            pb.redirectOutput(
+                                    ProcessBuilder.Redirect.INHERIT);
 
                         } else {
 
                             if (append) {
-                                pb.redirectOutput(ProcessBuilder.Redirect.appendTo(file));
+                                pb.redirectOutput(
+                                        ProcessBuilder.Redirect.appendTo(file));
                             } else {
                                 pb.redirectOutput(file);
                             }
 
-                            pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                            pb.redirectError(
+                                    ProcessBuilder.Redirect.INHERIT);
                         }
 
                     } else {
-                        pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
-                        pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+
+                        pb.redirectOutput(
+                                ProcessBuilder.Redirect.INHERIT);
+                        pb.redirectError(
+                                ProcessBuilder.Redirect.INHERIT);
                     }
 
                     Process process = pb.start();
@@ -206,16 +258,24 @@ public class Main {
 
             if (c == '\\' && !inSingleQuotes) {
 
-                if (inDoubleQuotes && i + 1 < input.length()) {
+                if (inDoubleQuotes) {
 
-                    char next = input.charAt(i + 1);
+                    if (i + 1 < input.length()) {
+                        char next = input.charAt(i + 1);
 
-                    if (next == '\\' || next == '"' || next == '$' || next == '`') {
-                        escapeNext = true;
-                        continue;
+                        if (next == '\\'
+                                || next == '"'
+                                || next == '$'
+                                || next == '`') {
+                            escapeNext = true;
+                            continue;
+                        }
                     }
 
-                } else if (!inDoubleQuotes) {
+                    current.append(c);
+                    continue;
+
+                } else {
                     escapeNext = true;
                     continue;
                 }
@@ -243,11 +303,135 @@ public class Main {
                 continue;
             }
 
+            if (!inSingleQuotes && !inDoubleQuotes) {
+
+                if (c == '>' || c == '<') {
+
+                    if (current.length() > 0) {
+                        args.add(current.toString());
+                        current.setLength(0);
+                    }
+
+                    if (c == '>') {
+
+                        if (i + 2 < input.length()
+                                && Character.isDigit(input.charAt(i - 1 >= 0 ? i - 1 : 0))) {
+                        }
+
+                        args.add(">");
+
+                    } else {
+                        args.add("<");
+                    }
+
+                    continue;
+                }
+            }
+
             current.append(c);
         }
 
         if (current.length() > 0) {
             args.add(current.toString());
+        }
+
+        args.clear();
+
+        StringBuilder token = new StringBuilder();
+        inSingleQuotes = false;
+        inDoubleQuotes = false;
+        escapeNext = false;
+
+        for (int i = 0; i < input.length(); i++) {
+            char c = input.charAt(i);
+
+            if (escapeNext) {
+                token.append(c);
+                escapeNext = false;
+                continue;
+            }
+
+            if (c == '\\' && !inSingleQuotes) {
+                escapeNext = true;
+                continue;
+            }
+
+            if (c == '\'' && !inDoubleQuotes) {
+                inSingleQuotes = !inSingleQuotes;
+                continue;
+            }
+
+            if (c == '"' && !inSingleQuotes) {
+                inDoubleQuotes = !inDoubleQuotes;
+                continue;
+            }
+
+            if (!inSingleQuotes && !inDoubleQuotes) {
+
+                if (Character.isWhitespace(c)) {
+
+                    if (token.length() > 0) {
+                        args.add(token.toString());
+                        token.setLength(0);
+                    }
+
+                    continue;
+                }
+
+                if (c == '1' || c == '2') {
+
+                    if (i + 2 < input.length()
+                            && input.charAt(i + 1) == '>'
+                            && input.charAt(i + 2) == '>') {
+
+                        if (token.length() > 0) {
+                            args.add(token.toString());
+                            token.setLength(0);
+                        }
+
+                        args.add("" + c + ">>");
+                        i += 2;
+                        continue;
+                    }
+
+                    if (i + 1 < input.length()
+                            && input.charAt(i + 1) == '>') {
+
+                        if (token.length() > 0) {
+                            args.add(token.toString());
+                            token.setLength(0);
+                        }
+
+                        args.add("" + c + ">");
+                        i += 1;
+                        continue;
+                    }
+                }
+
+                if (c == '>') {
+
+                    if (token.length() > 0) {
+                        args.add(token.toString());
+                        token.setLength(0);
+                    }
+
+                    if (i + 1 < input.length()
+                            && input.charAt(i + 1) == '>') {
+                        args.add(">>");
+                        i++;
+                    } else {
+                        args.add(">");
+                    }
+
+                    continue;
+                }
+            }
+
+            token.append(c);
+        }
+
+        if (token.length() > 0) {
+            args.add(token.toString());
         }
 
         return args;
