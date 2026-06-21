@@ -26,10 +26,20 @@ public class Main {
 
             List<String> parsedInput = parseCommand(input);
 
-            if (parsedInput.size() >= 2
-                    && parsedInput.get(0).equals("exit")
-                    && parsedInput.get(1).equals("0")) {
-                System.exit(0);
+            if (parsedInput.isEmpty()) {
+                continue;
+            }
+
+            if (parsedInput.get(0).equals("exit")) {
+                int status = 0;
+                if (parsedInput.size() >= 2) {
+                    try {
+                        status = Integer.parseInt(parsedInput.get(1));
+                    } catch (NumberFormatException e) {
+                        status = 0;
+                    }
+                }
+                System.exit(status);
             }
 
             String redirectTarget = null;
@@ -100,7 +110,6 @@ public class Main {
                 }
 
                 String path = commandArgs.get(1);
-
                 File dir;
 
                 if (path.equals("~")) {
@@ -133,7 +142,6 @@ public class Main {
                     if (i > 1) {
                         sb.append(" ");
                     }
-
                     sb.append(commandArgs.get(i));
                 }
 
@@ -168,8 +176,7 @@ public class Main {
                             File file = new File(path, target);
 
                             if (file.exists() && file.isFile() && file.canExecute()) {
-                                outStream.println(
-                                        target + " is " + file.getAbsolutePath());
+                                outStream.println(target + " is " + file.getAbsolutePath());
                                 found = true;
                                 break;
                             }
@@ -191,36 +198,23 @@ public class Main {
                         File file = new File(redirectTarget);
 
                         if (isStderr) {
-
                             if (append) {
-                                pb.redirectError(
-                                        ProcessBuilder.Redirect.appendTo(file));
+                                pb.redirectError(ProcessBuilder.Redirect.appendTo(file));
                             } else {
                                 pb.redirectError(file);
                             }
-
-                            pb.redirectOutput(
-                                    ProcessBuilder.Redirect.INHERIT);
-
+                            pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
                         } else {
-
                             if (append) {
-                                pb.redirectOutput(
-                                        ProcessBuilder.Redirect.appendTo(file));
+                                pb.redirectOutput(ProcessBuilder.Redirect.appendTo(file));
                             } else {
                                 pb.redirectOutput(file);
                             }
-
-                            pb.redirectError(
-                                    ProcessBuilder.Redirect.INHERIT);
+                            pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                         }
-
                     } else {
-
-                        pb.redirectOutput(
-                                ProcessBuilder.Redirect.INHERIT);
-                        pb.redirectError(
-                                ProcessBuilder.Redirect.INHERIT);
+                        pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                        pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                     }
 
                     Process process = pb.start();
@@ -231,6 +225,10 @@ public class Main {
                 }
             }
 
+            
+            if (outStream != System.out) outStream.flush();
+            if (errStream != System.err) errStream.flush();
+
             if (fos != null) {
                 fos.close();
             }
@@ -239,9 +237,10 @@ public class Main {
         scanner.close();
     }
 
+    
     private static List<String> parseCommand(String input) {
         List<String> args = new ArrayList<>();
-        StringBuilder current = new StringBuilder();
+        StringBuilder token = new StringBuilder();
 
         boolean inSingleQuotes = false;
         boolean inDoubleQuotes = false;
@@ -251,30 +250,22 @@ public class Main {
             char c = input.charAt(i);
 
             if (escapeNext) {
-                current.append(c);
+                token.append(c);
                 escapeNext = false;
                 continue;
             }
 
             if (c == '\\' && !inSingleQuotes) {
-
                 if (inDoubleQuotes) {
-
                     if (i + 1 < input.length()) {
                         char next = input.charAt(i + 1);
-
-                        if (next == '\\'
-                                || next == '"'
-                                || next == '$'
-                                || next == '`') {
+                        if (next == '\\' || next == '"' || next == '$' || next == '`') {
                             escapeNext = true;
                             continue;
                         }
                     }
-
-                    current.append(c);
+                    token.append(c);
                     continue;
-
                 } else {
                     escapeNext = true;
                     continue;
@@ -291,138 +282,52 @@ public class Main {
                 continue;
             }
 
-            if (Character.isWhitespace(c)
-                    && !inSingleQuotes
-                    && !inDoubleQuotes) {
-
-                if (current.length() > 0) {
-                    args.add(current.toString());
-                    current.setLength(0);
-                }
-
-                continue;
-            }
-
             if (!inSingleQuotes && !inDoubleQuotes) {
-
-                if (c == '>' || c == '<') {
-
-                    if (current.length() > 0) {
-                        args.add(current.toString());
-                        current.setLength(0);
-                    }
-
-                    if (c == '>') {
-
-                        if (i + 2 < input.length()
-                                && Character.isDigit(input.charAt(i - 1 >= 0 ? i - 1 : 0))) {
-                        }
-
-                        args.add(">");
-
-                    } else {
-                        args.add("<");
-                    }
-
-                    continue;
-                }
-            }
-
-            current.append(c);
-        }
-
-        if (current.length() > 0) {
-            args.add(current.toString());
-        }
-
-        args.clear();
-
-        StringBuilder token = new StringBuilder();
-        inSingleQuotes = false;
-        inDoubleQuotes = false;
-        escapeNext = false;
-
-        for (int i = 0; i < input.length(); i++) {
-            char c = input.charAt(i);
-
-            if (escapeNext) {
-                token.append(c);
-                escapeNext = false;
-                continue;
-            }
-
-            if (c == '\\' && !inSingleQuotes) {
-                escapeNext = true;
-                continue;
-            }
-
-            if (c == '\'' && !inDoubleQuotes) {
-                inSingleQuotes = !inSingleQuotes;
-                continue;
-            }
-
-            if (c == '"' && !inSingleQuotes) {
-                inDoubleQuotes = !inDoubleQuotes;
-                continue;
-            }
-
-            if (!inSingleQuotes && !inDoubleQuotes) {
-
                 if (Character.isWhitespace(c)) {
-
                     if (token.length() > 0) {
                         args.add(token.toString());
                         token.setLength(0);
                     }
-
                     continue;
                 }
 
-                if (c == '1' || c == '2') {
+                if (c == '<') {
+                    if (token.length() > 0) {
+                        args.add(token.toString());
+                        token.setLength(0);
+                    }
+                    args.add("<");
+                    continue;
+                }
 
-                    if (i + 2 < input.length()
-                            && input.charAt(i + 1) == '>'
-                            && input.charAt(i + 2) == '>') {
-
-                        if (token.length() > 0) {
-                            args.add(token.toString());
-                            token.setLength(0);
-                        }
-
+                // Handle 1>, 1>>, 2>, 2>>
+                if ((c == '1' || c == '2') && i + 1 < input.length() && input.charAt(i + 1) == '>') {
+                    if (token.length() > 0) {
+                        args.add(token.toString());
+                        token.setLength(0);
+                    }
+                    if (i + 2 < input.length() && input.charAt(i + 2) == '>') {
                         args.add("" + c + ">>");
                         i += 2;
-                        continue;
-                    }
-
-                    if (i + 1 < input.length()
-                            && input.charAt(i + 1) == '>') {
-
-                        if (token.length() > 0) {
-                            args.add(token.toString());
-                            token.setLength(0);
-                        }
-
+                    } else {
                         args.add("" + c + ">");
                         i += 1;
-                        continue;
                     }
+                    continue;
                 }
 
+                // Handle >, >>
                 if (c == '>') {
-
                     if (token.length() > 0) {
                         args.add(token.toString());
                         token.setLength(0);
                     }
-
-                    if (i + 1 < input.length()
-                            && input.charAt(i + 1) == '>') {
+                    if (i + 1 < input.length() && input.charAt(i + 1) == '>') {
                         args.add(">>");
                         i++;
                     } else {
                         args.add(">");
                     }
-
                     continue;
                 }
             }
