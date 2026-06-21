@@ -7,10 +7,29 @@ import java.util.List;
 import java.util.Scanner;
 
 public class Main {
+    
+    // 1. Create a data structure to store background jobs
+    private static class Job {
+        int id;
+        long pid;
+        String command;
+        Process process;
+
+        Job(int id, long pid, String command, Process process) {
+            this.id = id;
+            this.pid = pid;
+            this.command = command;
+            this.process = process;
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
         String currentDir = System.getProperty("user.dir");
-        int jobId = 1; // Track background job numbers
+        
+        // 2. Initialize our list of background jobs
+        List<Job> backgroundJobs = new ArrayList<>();
+        int jobId = 1;
 
         while (true) {
             System.out.print("$ ");
@@ -31,14 +50,12 @@ public class Main {
                 continue;
             }
 
-            // 1. Detect and strip '&' from the end of the command
             boolean isBackground = false;
             if (parsedInput.get(parsedInput.size() - 1).equals("&")) {
                 isBackground = true;
                 parsedInput.remove(parsedInput.size() - 1);
             }
 
-            // If the input was just "&", skip
             if (parsedInput.isEmpty()) {
                 continue;
             }
@@ -203,7 +220,13 @@ public class Main {
                 }
 
             } else if (command.equals("jobs")) {
-                // Do nothing: Empty output expected
+                
+                // 4. Implement the jobs output format
+                for (Job job : backgroundJobs) {
+                    // + marker, two spaces, "Running" followed by 17 spaces (total 24 chars)
+                    outStream.printf("[%d]+  Running                 %s%n", job.id, job.command);
+                }
+                
             } else {
 
                 try {
@@ -235,9 +258,11 @@ public class Main {
 
                     Process process = pb.start();
 
-                    // 2. Do not wait if it's a background process
                     if (isBackground) {
-                        System.out.printf("[%d] %d%n", jobId++, process.pid());
+                        System.out.printf("[%d] %d%n", jobId, process.pid());
+                        // 3. Track the job
+                        backgroundJobs.add(new Job(jobId, process.pid(), input.trim(), process));
+                        jobId++;
                     } else {
                         process.waitFor();
                     }
@@ -311,8 +336,6 @@ public class Main {
                     continue;
                 }
 
-                // 3. Added '&' here so the parser can safely break it out
-                //    even if the user typed "sleep 500&" with no space.
                 if (c == '<' || c == '&') {
                     if (token.length() > 0) {
                         args.add(token.toString());
