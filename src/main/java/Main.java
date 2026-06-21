@@ -30,6 +30,7 @@ public class Main {
                 continue;
             }
 
+            // Fix: Handle 'exit' with or without an argument
             if (parsedInput.get(0).equals("exit")) {
                 int status = 0;
                 if (parsedInput.size() >= 2) {
@@ -225,7 +226,7 @@ public class Main {
                 }
             }
 
-            
+            // Fix: Make sure to flush print streams before closing the underlying FileOutputStream
             if (outStream != System.out) outStream.flush();
             if (errStream != System.err) errStream.flush();
 
@@ -237,7 +238,7 @@ public class Main {
         scanner.close();
     }
 
-    
+    // Fix: Unified parser that handles quotes, escaping, and redirect operators natively in one pass
     private static List<String> parseCommand(String input) {
         List<String> args = new ArrayList<>();
         StringBuilder token = new StringBuilder();
