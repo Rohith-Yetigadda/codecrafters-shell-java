@@ -1,62 +1,107 @@
-import java.io.*;
-import java.nio.file.*;
-import java.util.*;
+import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.Scanner;
+import java.util.Set;
 
 public class Main {
+    static final Set<String> BUILTINS = Set.of("echo", "exit", "type", "pwd", "cd");
+
+    static String currentDir = System.getProperty("user.dir");
+
     public static void main(String[] args) throws Exception {
-        boolean exit = false;
         Scanner scanner = new Scanner(System.in);
-        String cwd = System.getProperty("user.dir");
-        while (!exit) {
+
+        while (true) {
             System.out.print("$ ");
             String input = scanner.nextLine();
 
-            String[] words = input.split(" ");
-            String command = words[0];
-            String[] rest = Arrays.copyOfRange(words, 1, words.length);
-            String result = String.join(" ", rest);
+            if (input.equals("exit") || input.startsWith("exit ")) {
+                break;
 
-            if (Objects.equals(command, "exit")) exit = true;
-            else if (Objects.equals(command, "echo")) System.out.println(result);
-            else if (Objects.equals(command, "type")) System.out.println(type(result));
-            else if (Objects.equals(command, "pwd")) System.out.println(cwd);
-            else if (Objects.equals(command, "cd")) {
-                File file = new File(result);
-                if (file.isDirectory() && file.isAbsolute()) cwd = file.getAbsolutePath();
-                else System.out.println("cd: " + result + ": No such file or directory");
-            } else if (getExecutable(command) != null) {
-                Process process = Runtime.getRuntime().exec(input.split(" "));
-                process.getInputStream().transferTo(System.out);
-            } else System.out.println(input + ": command not found");
+            } else if (input.startsWith("echo ")) {
+                System.out.println(input.substring(5));
+
+            } else if (input.equals("pwd")) {
+                System.out.println(currentDir);
+
+            } else if (input.startsWith("cd ")) {
+                String path = input.substring(3).trim();
+
+                Path resolved;
+
+                if (path.equals("~")) {
+                    resolved = Paths.get(System.getenv("HOME"));
+                } else {
+                    Path target = Paths.get(path);
+
+                    if (target.isAbsolute()) {
+                        resolved = target.normalize();
+                    } else {
+                        resolved = Paths.get(currentDir).resolve(target).normalize();
+                    }
+                }
+
+                if (Files.isDirectory(resolved)) {
+                    currentDir = resolved.toString();
+                } else {
+                    System.out.println("cd: " + path + ": No such file or directory");
+                }
+
+            } else if (input.startsWith("type ")) {
+                String name = input.substring(5).trim();
+
+                if (BUILTINS.contains(name)) {
+                    System.out.println(name + " is a shell builtin");
+                } else {
+                    String path = findInPath(name);
+
+                    if (path != null) {
+                        System.out.println(name + " is " + path);
+                    } else {
+                        System.out.println(name + ": not found");
+                    }
+                }
+
+            } else {
+                String[] parts = input.split(" ");
+
+                if (findInPath(parts[0]) != null) {
+                    try {
+                        Process process =
+                                new ProcessBuilder(parts)
+                                        .directory(new File(currentDir))
+                                        .inheritIO()
+                                        .start();
+
+                        process.waitFor();
+                    } catch (Exception e) {
+                    }
+                } else {
+                    System.out.println(input + ": command not found");
+                }
+            }
         }
+
         scanner.close();
     }
 
-    public static String type(String command) {
-        String[] commands = {"exit", "echo", "type", "pwd", "cd"};
-        String path_commands = System.getenv("PATH");
-        String[] path_command = path_commands.split(":");
-        for (String text : commands) {
-            if (Objects.equals(text, command)) return command + " is a shell builtin";
-        }
-        for (String path : path_command) {
-            File file = new File(path, command);
-            if (file.exists() && file.canExecute()) {
-                return command + " is " + file.getAbsolutePath();
-            }
-        }
-        return command + ": not found";
-    }
+    static String findInPath(String command) {
+        String pathEnv = System.getenv("PATH");
 
-    public static String getExecutable(String command) {
-        String path_commands = System.getenv("PATH");
-        String[] path_command = path_commands.split(":");
-        for (String path : path_command) {
-            File file = new File(path, command);
+        if (pathEnv == null) {
+            return null;
+        }
+
+        for (String dir : pathEnv.split(File.pathSeparator)) {
+            File file = new File(dir, command);
+
             if (file.exists() && file.canExecute()) {
                 return file.getAbsolutePath();
             }
         }
+
         return null;
     }
 }
